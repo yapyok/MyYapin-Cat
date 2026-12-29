@@ -14,7 +14,7 @@ const activeServers = new Set();
 function addCatVocalizations(text) {
   // Keep every user-supplied word intact; add short Japanese "nya" sounds
   // before and after the message, plus between sentences.
-  const withSentenceMeows = text.replace(/([.!?。！？]+)(?=\\s|$)/g, '$1 にゃ~');
+  const withSentenceMeows = text.replace(/([.!?。！？]+)(?=\s|$)/g, '$1 にゃ~');
   return `にゃ~ ${withSentenceMeows} にゃん！`;
 }
 
