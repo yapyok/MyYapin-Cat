@@ -11,6 +11,13 @@ if (!ffmpegPath) throw new Error('ffmpeg-static could not find an FFmpeg binary 
 const bot = new Bot(token);
 const activeServers = new Set();
 
+function addCatVocalizations(text) {
+  // Keep every user-supplied word intact; add short Japanese "nya" sounds
+  // before and after the message, plus between sentences.
+  const withSentenceMeows = text.replace(/([.!?。！？]+)(?=\\s|$)/g, '$1 にゃ~');
+  return `にゃ~ ${withSentenceMeows} にゃん！`;
+}
+
 async function makeSpeech(text) {
   const tts = new EdgeTTS({
     voice: process.env.TTS_VOICE || 'ja-JP-NanamiNeural',
@@ -120,7 +127,7 @@ bot.command(
         return;
       }
 
-      const spokenText = suppliedText;
+      const spokenText = addCatVocalizations(suppliedText);
       const mp3 = await makeSpeech(spokenText);
       const pcm = await decodeMp3(mp3);
 
@@ -151,7 +158,7 @@ bot.command(
     options: [
       {
         name: 'text',
-        description: 'Optional text for the cat to say (up to 240 characters).',
+        description: 'Text for the cat to say (up to 240 characters); kitty adds little meows around it.',
         required: true
       }
     ],
