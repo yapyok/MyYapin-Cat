@@ -16,8 +16,8 @@ async function makeSpeech(text) {
     voice: process.env.TTS_VOICE || 'ja-JP-NanamiNeural',
     lang: process.env.TTS_LANGUAGE || 'ja-JP',
     outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
-    pitch: process.env.TTS_PITCH || '+25%',
-    rate: process.env.TTS_RATE || '+0%',
+    pitch: process.env.TTS_PITCH || '+40%',
+    rate: process.env.TTS_RATE || '+6%',
     timeout: 20000
   });
 
