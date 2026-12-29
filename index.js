@@ -11,62 +11,6 @@ if (!ffmpegPath) throw new Error('ffmpeg-static could not find an FFmpeg binary 
 const bot = new Bot(token);
 const activeServers = new Set();
 
-const phrases = [
-  'にゃあ〜！おはようございます！えへへ、元気ですか？',
-  'なに〜？！ほんとうに？にゃんにゃん！',
-  'すごーい！やったー！みゃみゃみゃ！',
-  'えへへ〜、だいすきにゃ！今日もよろしくね！',
-  'もう〜！そんなこと言われたら照れちゃうにゃ！',
-  'こんにちは〜！ちいさな猫が来ましたよ、にゃ！',
-  'あれれ〜？どうしたの？にゃるる、ふにゃ〜！',
-  'おやすみなさい〜。むにゃむにゃ…にゃん。',
-  'わああ！びっくりしたにゃ！てへへ〜！',
-  'だいじょうぶ、だいじょうぶ！いっしょにがんばろうにゃ！'
-];
-
-const chatter = [
-  'にゃるる〜、みゃぽぽ、ふにゃにゃ！えへへ〜！',
-  'にゃんにゃん、るるる〜、ぽよぽよ、みゃおっ！',
-  'ふにゃふにゃ〜！にょろりん、みゃみゃ、てへっ！',
-  'ぷにゃ〜、にゃぽにゃぽ、るんるん、みゃう〜！',
-  'みゃみゃみゃ！ぽよよ〜ん、にゃるるる！'
-];
-
-const englishBits = [
-  'Hello, everyone!',
-  'I am your tiny cat!',
-  'You are all so cute!',
-  'Let us have some fun!'
-];
-
-const japaneseBits = [
-  'おはよう！',
-  'ありがとう！',
-  'だいすき！',
-  'なんで？！',
-  'すごいね！',
-  'またね！'
-];
-
-function makeCatLine() {
-  const roll = Math.random();
-  if (roll < 0.60) return `${pick(chatter)} ${pick(japaneseBits)} にゃ〜！`;
-  if (roll < 0.85) return `${pick(phrases)} ${pick(chatter)}`;
-  return `にゃあ〜！ ${pick(englishBits)} ${pick(japaneseBits)}`;
-}
-
-function decorateCustomText(text) {
-  const endings = [
-    'えへへ〜、そうだにゃ！',
-    'にゃんにゃん！すごいね！',
-    'ふにゃ〜、ありがとう！',
-    'みゃおっ！'
-  ];
-  return `にゃあ〜！ ${text}。 ${pick(endings)}`;
-}
-
-const pick = (items) => items[Math.floor(Math.random() * items.length)];
-
 async function makeSpeech(text) {
   const tts = new EdgeTTS({
     voice: process.env.TTS_VOICE || 'ja-JP-NanamiNeural',
@@ -176,7 +120,7 @@ bot.command(
         return;
       }
 
-      const spokenText = suppliedText ? decorateCustomText(suppliedText) : makeCatLine();
+      const spokenText = suppliedText;
       const mp3 = await makeSpeech(spokenText);
       const pcm = await decodeMp3(mp3);
 
@@ -208,11 +152,50 @@ bot.command(
       {
         name: 'text',
         description: 'Optional text for the cat to say (up to 240 characters).',
-        required: false
+        required: true
       }
     ],
     cooldown: 10
   }
+);
+
+
+bot.command(
+  'leave',
+  'Disconnect My Yapin\' Cat from your voice channel.',
+  async (msg) => {
+    await msg.ack();
+    if (!msg.server_id) {
+      await bot.send(msg.channel_id, '🐾 Use /leave inside a server, please!');
+      return;
+    }
+    try {
+      await bot.leaveVoice(msg.server_id);
+      activeServers.delete(msg.server_id);
+      await bot.send(msg.channel_id, '🐾 Nyaa~ I left the voice channel!');
+    } catch (error) {
+      console.error('[My Yapin Cat] /leave failed:', error);
+      await bot.send(msg.channel_id, '🐾 I could not leave the voice channel just now.');
+    }
+  },
+  { cooldown: 3 }
+);
+
+bot.command(
+  'help',
+  'Show My Yapin\' Cat commands.',
+  async (msg) => {
+    await msg.ack();
+    await bot.send(
+      msg.channel_id,
+      '**🐾 My Yapin\' Cat — Commands**\n' +
+      '• **/say text:** Speak your message in your current voice channel.\n' +
+      '• **/leave:** Disconnect from the voice channel.\n' +
+      '• **/help:** Show this command list.\n\n' +
+      'Voice: Microsoft Edge TTS · Japanese NanamiNeural'
+    );
+  },
+  { cooldown: 3 }
 );
 
 bot.on('ready', () => console.log('[My Yapin Cat] Online and ready to say nyaa~!'));
