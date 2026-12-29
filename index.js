@@ -12,22 +12,65 @@ const bot = new Bot(token);
 const activeServers = new Set();
 
 const phrases = [
-  'Nyaa~! Hello everyone! Ehehe~',
-  'Moshi moshi! Your little cat is here!',
-  'Sugoi~! You are all doing amazing!',
-  'Nani?! Did someone say snacks?',
-  'Yatta! Let us have a lovely day!',
-  'Mou~! You are making this kitty blush!',
-  'Kon nya~! Sending you all good vibes!',
-  'Ehehe~! The cat has arrived!'
+  'にゃあ〜！おはようございます！えへへ、元気ですか？',
+  'なに〜？！ほんとうに？にゃんにゃん！',
+  'すごーい！やったー！みゃみゃみゃ！',
+  'えへへ〜、だいすきにゃ！今日もよろしくね！',
+  'もう〜！そんなこと言われたら照れちゃうにゃ！',
+  'こんにちは〜！ちいさな猫が来ましたよ、にゃ！',
+  'あれれ〜？どうしたの？にゃるる、ふにゃ〜！',
+  'おやすみなさい〜。むにゃむにゃ…にゃん。',
+  'わああ！びっくりしたにゃ！てへへ〜！',
+  'だいじょうぶ、だいじょうぶ！いっしょにがんばろうにゃ！'
 ];
+
+const chatter = [
+  'にゃるる〜、みゃぽぽ、ふにゃにゃ！えへへ〜！',
+  'にゃんにゃん、るるる〜、ぽよぽよ、みゃおっ！',
+  'ふにゃふにゃ〜！にょろりん、みゃみゃ、てへっ！',
+  'ぷにゃ〜、にゃぽにゃぽ、るんるん、みゃう〜！',
+  'みゃみゃみゃ！ぽよよ〜ん、にゃるるる！'
+];
+
+const englishBits = [
+  'Hello, everyone!',
+  'I am your tiny cat!',
+  'You are all so cute!',
+  'Let us have some fun!'
+];
+
+const japaneseBits = [
+  'おはよう！',
+  'ありがとう！',
+  'だいすき！',
+  'なんで？！',
+  'すごいね！',
+  'またね！'
+];
+
+function makeCatLine() {
+  const roll = Math.random();
+  if (roll < 0.60) return `${pick(chatter)} ${pick(japaneseBits)} にゃ〜！`;
+  if (roll < 0.85) return `${pick(phrases)} ${pick(chatter)}`;
+  return `にゃあ〜！ ${pick(englishBits)} ${pick(japaneseBits)}`;
+}
+
+function decorateCustomText(text) {
+  const endings = [
+    'えへへ〜、そうだにゃ！',
+    'にゃんにゃん！すごいね！',
+    'ふにゃ〜、ありがとう！',
+    'みゃおっ！'
+  ];
+  return `にゃあ〜！ ${text}。 ${pick(endings)}`;
+}
 
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
 
 async function makeSpeech(text) {
   const tts = new EdgeTTS({
-    voice: process.env.TTS_VOICE || 'en-US-AnaNeural',
-    lang: process.env.TTS_LANGUAGE || 'en-US',
+    voice: process.env.TTS_VOICE || 'ja-JP-NanamiNeural',
+    lang: process.env.TTS_LANGUAGE || 'ja-JP',
     outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
     pitch: process.env.TTS_PITCH || '+25%',
     rate: process.env.TTS_RATE || '+0%',
@@ -133,7 +176,7 @@ bot.command(
         return;
       }
 
-      const spokenText = suppliedText || pick(phrases);
+      const spokenText = suppliedText ? decorateCustomText(suppliedText) : makeCatLine();
       const mp3 = await makeSpeech(spokenText);
       const pcm = await decodeMp3(mp3);
 
