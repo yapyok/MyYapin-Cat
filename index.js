@@ -93,7 +93,7 @@ async function playPcm(call, pcm) {
 
 bot.command(
   'say',
-  'Let My Yapin\\' Cat speak in your voice channel.',
+  'Let My Yapin\' Cat speak in your voice channel.',
   async (msg) => {
     await msg.ack();
 
@@ -169,7 +169,7 @@ bot.command(
 
 bot.command(
   'leave',
-  'Disconnect My Yapin\\' Cat from your voice channel.',
+  'Disconnect My Yapin\' Cat from your voice channel.',
   async (msg) => {
     await msg.ack();
     if (!msg.server_id) {
@@ -190,15 +190,15 @@ bot.command(
 
 bot.command(
   'help',
-  'Show My Yapin\\' Cat commands.',
+  'Show My Yapin\' Cat commands.',
   async (msg) => {
     await msg.ack();
     await bot.send(
       msg.channel_id,
-      '**🐾 My Yapin\\' Cat — Commands**\\n' +
-      '• **/say text:** Speak your message in your current voice channel.\\n' +
-      '• **/leave:** Disconnect from the voice channel.\\n' +
-      '• **/help:** Show this command list.\\n\\n' +
+      '**🐾 My Yapin\' Cat — Commands**\n' +
+      '• **/say text:** Speak your message in your current voice channel.\n' +
+      '• **/leave:** Disconnect from the voice channel.\n' +
+      '• **/help:** Show this command list.\n\n' +
       'Voice: Microsoft Edge TTS · Japanese NanamiNeural'
     );
   },
