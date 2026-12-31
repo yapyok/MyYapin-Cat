@@ -24,11 +24,88 @@ if (!ffmpegExecutable || !existsSync(ffmpegExecutable)) {
 
 const bot = new Bot(token);
 const activeServers = new Set();
+const SAMPLE_RATE = 48000;
+const CHANNELS = 2;
 
-function addCatVocalizations(text) {
-  // Preserve the user's words, mixing English cat sounds with Japanese cat speech.
-  const withMeows = text.replace(/([.!?。！？]+)(?=\s|$)/g, '$1 meow~ にゃ~');
-  return `Meow~! ${withMeows} Nyaa~! Mew~!`;
+function makeCatSound(kind, duration, volume = 0.55) {
+  const sampleCount = Math.floor(SAMPLE_RATE * duration);
+  const buffer = Buffer.alloc(sampleCount * CHANNELS * 2);
+  let phase = 0;
+
+  for (let i = 0; i < sampleCount; i++) {
+    const t = i / SAMPLE_RATE;
+    const progress = t / duration;
+    let sample = 0;
+
+    if (kind === 'meow') {
+      // A rising-then-falling feline-style cry with changing harmonics.
+      const pitch = progress < 0.34
+        ? 510 + (progress / 0.34) * 330
+        : 840 - ((progress - 0.34) / 0.66) * 440;
+      const vibrato = Math.sin(2 * Math.PI * 6.2 * t) * 13;
+      const frequency = pitch + vibrato;
+      phase += (2 * Math.PI * frequency) / SAMPLE_RATE;
+
+      const vowelShift = 0.5 + 0.5 * Math.sin(progress * Math.PI);
+      const harmonics =
+        Math.sin(phase) * 0.58 +
+        Math.sin(phase * 2) * (0.25 + vowelShift * 0.13) +
+        Math.sin(phase * 3) * (0.12 + (1 - vowelShift) * 0.12) +
+        Math.sin(phase * 4) * 0.055;
+
+      const attack = Math.min(1, t / 0.055);
+      const release = Math.min(1, (duration - t) / 0.16);
+      const shape = Math.pow(Math.max(0, Math.sin(Math.PI * progress)), 0.48);
+      const breath = (Math.random() - 0.5) * 0.025 * shape;
+      sample = (harmonics * shape * attack * release + breath) * volume;
+    } else {
+      // A soft low rumble with rapid pulses to suggest a cat's purr.
+      const pulse = Math.pow(Math.max(0, Math.sin(2 * Math.PI * 26 * t)), 1.7);
+      const rumble = Math.sin(2 * Math.PI * 68 * t) * 0.52 +
+        Math.sin(2 * Math.PI * 136 * t) * 0.2 +
+        Math.sin(2 * Math.PI * 204 * t) * 0.08;
+      const fade = Math.min(1, t / 0.08, (duration - t) / 0.1);
+      sample = rumble * (0.22 + pulse * 0.78) * Math.max(0, fade) * volume;
+    }
+
+    const value = Math.max(-1, Math.min(1, sample));
+    const pcmValue = Math.round(value * 32767);
+    const offset = i * CHANNELS * 2;
+    buffer.writeInt16LE(pcmValue, offset);
+    buffer.writeInt16LE(pcmValue, offset + 2);
+  }
+
+  return buffer;
+}
+
+function makeSilence(duration) {
+  return Buffer.alloc(Math.floor(SAMPLE_RATE * duration) * CHANNELS * 2);
+}
+
+function addCatSounds(speechPcm) {
+  const intro = Buffer.concat([
+    makeCatSound('purr', 0.22, 0.34),
+    makeCatSound('meow', 0.62, 0.62),
+    makeSilence(0.08)
+  ]);
+  const outro = Buffer.concat([
+    makeSilence(0.1),
+    makeCatSound('meow', 0.58, 0.52),
+    makeCatSound('purr', 0.3, 0.3)
+  ]);
+  return Buffer.concat([intro, speechPcm, outro]);
+}
+
+function makeCatPerformance() {
+  return Buffer.concat([
+    makeCatSound('meow', 0.62, 0.62),
+    makeSilence(0.1),
+    makeCatSound('meow', 0.42, 0.5),
+    makeCatSound('purr', 0.75, 0.36),
+    makeSilence(0.12),
+    makeCatSound('meow', 0.7, 0.58),
+    makeCatSound('purr', 0.45, 0.32)
+  ]);
 }
 
 async function makeSpeech(text) {
@@ -87,7 +164,6 @@ function decodeMp3(mp3) {
 }
 
 async function playPcm(call, pcm) {
-  // Yapin's SDK publishes 48 kHz stereo, signed 16-bit PCM in 10 ms frames.
   const frameBytes = 480 * 2 * 2;
   const completeBytes = pcm.length - (pcm.length % 2);
 
@@ -104,7 +180,7 @@ async function playPcm(call, pcm) {
   }
 }
 
-async function speakInCurrentVoice(msg, spokenText, successMessage) {
+async function speakInCurrentVoice(msg, spokenText, successMessage, catOnly = false) {
   if (!msg.server_id) {
     await bot.send(msg.channel_id, '🐾 Meow~! Use me inside a server, please!');
     return;
@@ -129,8 +205,9 @@ async function speakInCurrentVoice(msg, spokenText, successMessage) {
       return;
     }
 
-    const mp3 = await makeSpeech(spokenText);
-    const pcm = await decodeMp3(mp3);
+    const pcm = catOnly
+      ? makeCatPerformance()
+      : addCatSounds(await decodeMp3(await makeSpeech(spokenText)));
 
     call = await bot.connectVoice(rtc, msg.server_id, currentChannel.channel_id, {
       sampleRate: 48000,
@@ -158,7 +235,7 @@ async function speakInCurrentVoice(msg, spokenText, successMessage) {
 
 bot.command(
   'say',
-  'Let My Yapin\' Cat speak with a cute anime-cat voice.',
+  'Speak a message with cat-like meows before and after it.',
   async (msg) => {
     await msg.ack();
     const suppliedText = String(msg.options?.text || '').trim();
@@ -174,7 +251,7 @@ bot.command(
 
     await speakInCurrentVoice(
       msg,
-      addCatVocalizations(suppliedText),
+      suppliedText,
       '🐾 Meow~! I said it! Nyaa~!'
     );
   },
@@ -192,11 +269,10 @@ bot.command(
 
 bot.command(
   'nya',
-  'Make My Yapin\' Cat meow, purr and make cute cat sounds.',
+  'Make My Yapin\' Cat produce meows, squeaks and a purring sound.',
   async (msg) => {
     await msg.ack();
-    const meow = 'Meow~! Mew mew~! Nyaa~! Purr purr~... Mrrp? Meowww~!';
-    await speakInCurrentVoice(msg, meow, '🐾 Meeeow~! Prrrr~!');
+    await speakInCurrentVoice(msg, '', '🐾 Meeeow~! Prrrr~!', true);
   },
   { cooldown: 5 }
 );
@@ -230,11 +306,11 @@ bot.command(
     await bot.send(
       msg.channel_id,
       '**🐾 My Yapin\' Cat — Commands**\n' +
-      '• **/say text:** Speak your message with meows and nya sounds.\n' +
-      '• **/nya:** Meow, purr and make cute cat sounds.\n' +
+      '• **/say text:** Speak your message with actual synthesized cat meows.\n' +
+      '• **/nya:** Make meow, squeak and purring sounds without words.\n' +
       '• **/leave:** Disconnect from the voice channel.\n' +
       '• **/help:** Show this command list.\n\n' +
-      'Voice: Microsoft Edge TTS · Japanese NanamiNeural'
+      'Voice: Japanese NanamiNeural + custom synthesized cat sounds'
     );
   },
   { cooldown: 3 }
