@@ -317,7 +317,6 @@ bot.command(
       msg.channel_id,
       '**🐾 My Yapin\' Cat — Commands**\n' +
       '• **/say text:** Speak your message with actual synthesized cat meows.\n' +
-      '• **/nya:** Make meow, squeak and purring sounds without words.\n' +
       '• **/leave:** Disconnect from the voice channel.\n' +
       '• **/help:** Show this command list.\n\n' +
       'Voice: Japanese NanamiNeural + custom synthesized cat sounds\n' +
