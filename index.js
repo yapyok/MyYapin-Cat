@@ -31,6 +31,8 @@ function makeCatSound(kind, duration, volume = 0.55) {
   const sampleCount = Math.floor(SAMPLE_RATE * duration);
   const buffer = Buffer.alloc(sampleCount * CHANNELS * 2);
   let phase = 0;
+  let breathNoise = 0;
+  let previousNoise = 0;
 
   for (let i = 0; i < sampleCount; i++) {
     const t = i / SAMPLE_RATE;
@@ -38,34 +40,47 @@ function makeCatSound(kind, duration, volume = 0.55) {
     let sample = 0;
 
     if (kind === 'meow') {
-      // A rising-then-falling feline-style cry with changing harmonics.
-      const pitch = progress < 0.34
-        ? 510 + (progress / 0.34) * 330
-        : 840 - ((progress - 0.34) / 0.66) * 440;
-      const vibrato = Math.sin(2 * Math.PI * 6.2 * t) * 13;
-      const frequency = pitch + vibrato;
+      // Less like a clean alarm: softer pitch movement, breath, and uneven feline phrasing.
+      const contour = progress < 0.28
+        ? 355 + (progress / 0.28) * 205
+        : 560 - ((progress - 0.28) / 0.72) * 175;
+      const wobble = Math.sin(2 * Math.PI * 4.1 * t) * 5 +
+        Math.sin(2 * Math.PI * 2.3 * t + 0.7) * 3;
+      const tinyPitchDrift = Math.sin(2 * Math.PI * 0.8 * t) * 7;
+      const frequency = contour + wobble + tinyPitchDrift;
       phase += (2 * Math.PI * frequency) / SAMPLE_RATE;
 
-      const vowelShift = 0.5 + 0.5 * Math.sin(progress * Math.PI);
-      const harmonics =
-        Math.sin(phase) * 0.58 +
-        Math.sin(phase * 2) * (0.25 + vowelShift * 0.13) +
-        Math.sin(phase * 3) * (0.12 + (1 - vowelShift) * 0.12) +
-        Math.sin(phase * 4) * 0.055;
+      const vowel = 0.5 + 0.5 * Math.sin(progress * Math.PI * 1.25 - 0.35);
+      const voice =
+        Math.sin(phase) * 0.62 +
+        Math.sin(phase * 2) * (0.18 + vowel * 0.08) +
+        Math.sin(phase * 3.03) * 0.065 +
+        Math.sin(phase * 4.01) * 0.025;
 
-      const attack = Math.min(1, t / 0.055);
-      const release = Math.min(1, (duration - t) / 0.16);
-      const shape = Math.pow(Math.max(0, Math.sin(Math.PI * progress)), 0.48);
-      const breath = (Math.random() - 0.5) * 0.025 * shape;
-      sample = (harmonics * shape * attack * release + breath) * volume;
+      // Soft, filtered breath noise gives the cry a less synthetic edge.
+      const whiteNoise = Math.random() * 2 - 1;
+      breathNoise += (whiteNoise - breathNoise) * 0.075;
+      previousNoise += (breathNoise - previousNoise) * 0.22;
+      const airyTexture = (breathNoise - previousNoise) * 1.8;
+
+      const attack = Math.min(1, t / 0.085);
+      const release = Math.min(1, (duration - t) / 0.2);
+      const swell = progress < 0.32
+        ? 0.55 + 0.45 * (progress / 0.32)
+        : 1 - 0.28 * ((progress - 0.32) / 0.68);
+      const littleBreak = 1 - 0.12 * Math.max(0, Math.sin(progress * Math.PI * 5));
+      const envelope = Math.max(0, attack * release * swell * littleBreak);
+      sample = (voice * 0.78 + airyTexture * 0.2) * envelope * volume;
     } else {
-      // A soft low rumble with rapid pulses to suggest a cat's purr.
-      const pulse = Math.pow(Math.max(0, Math.sin(2 * Math.PI * 26 * t)), 1.7);
-      const rumble = Math.sin(2 * Math.PI * 68 * t) * 0.52 +
-        Math.sin(2 * Math.PI * 136 * t) * 0.2 +
-        Math.sin(2 * Math.PI * 204 * t) * 0.08;
-      const fade = Math.min(1, t / 0.08, (duration - t) / 0.1);
-      sample = rumble * (0.22 + pulse * 0.78) * Math.max(0, fade) * volume;
+      // Rounded, low, gently fluttering purr rather than a steady electronic buzz.
+      const flutter = 0.5 + 0.5 * Math.sin(2 * Math.PI * 24 * t + Math.sin(t * 3) * 0.4);
+      const lowRumble = Math.sin(2 * Math.PI * 48 * t) * 0.48 +
+        Math.sin(2 * Math.PI * 73 * t) * 0.16;
+      const noise = Math.random() * 2 - 1;
+      breathNoise += (noise - breathNoise) * 0.025;
+      const fade = Math.min(1, t / 0.12, (duration - t) / 0.14);
+      sample = (lowRumble * (0.35 + flutter * 0.65) + breathNoise * 0.055) *
+        Math.max(0, fade) * volume;
     }
 
     const value = Math.max(-1, Math.min(1, sample));
@@ -77,7 +92,6 @@ function makeCatSound(kind, duration, volume = 0.55) {
 
   return buffer;
 }
-
 function makeSilence(duration) {
   return Buffer.alloc(Math.floor(SAMPLE_RATE * duration) * CHANNELS * 2);
 }
