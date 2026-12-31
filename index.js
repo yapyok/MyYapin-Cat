@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { Bot } from './yapper.js';
 import * as rtc from '@livekit/rtc-node';
 import { EdgeTTS } from 'node-edge-tts';
