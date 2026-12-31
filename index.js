@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { Bot } from './yapper.js';
+import { Bot, Embed } from './yapper.js';
 import * as rtc from '@livekit/rtc-node';
 import { EdgeTTS } from 'node-edge-tts';
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
@@ -26,6 +26,18 @@ const bot = new Bot(token);
 const voiceSessions = new Map();
 const SAMPLE_RATE = 48000;
 const CHANNELS = 2;
+
+function sendCard(channelId, title, description, color = '#f08a24', fields = []) {
+  const embed = new Embed()
+    .author("My Yapin' Cat")
+    .title(title)
+    .description(description)
+    .color(color)
+    .footer('A little kitty assistant • Yapin')
+    .timestamp();
+  for (const field of fields) embed.field(field.name, field.value, field.inline ?? false);
+  return bot.send(channelId, '', { embeds: [embed] });
+}
 
 function makeCatSound(kind, duration, volume = 0.55) {
   const sampleCount = Math.floor(SAMPLE_RATE * duration);
@@ -184,13 +196,13 @@ async function playPcm(call, pcm) {
 
 async function speakInCurrentVoice(msg, spokenText, successMessage) {
   if (!msg.server_id) {
-    await bot.send(msg.channel_id, '🐾 Meow~! Use me inside a server, please!');
+    await sendCard(msg.channel_id, 'Server only', '🐾 Meow~! Use me inside a server, please.', '#e0a04b');
     return;
   }
 
   let session = voiceSessions.get(msg.server_id);
   if (session?.busy) {
-    await bot.send(msg.channel_id, '🐾 One kitty at a time! I am already speaking in this server.');
+    await sendCard(msg.channel_id, 'One kitty at a time!', '🐾 I am already speaking in this server. Try again in a moment.', '#e0a04b');
     return;
   }
 
@@ -205,7 +217,7 @@ async function speakInCurrentVoice(msg, spokenText, successMessage) {
       );
 
       if (!currentChannel) {
-        await bot.send(msg.channel_id, '🐾 Meow? Join a voice channel first, then try again!');
+        await sendCard(msg.channel_id, 'Where are you?', '🐾 Join a voice channel first, then try /say again.', '#e0a04b');
         return;
       }
 
@@ -220,10 +232,10 @@ async function speakInCurrentVoice(msg, spokenText, successMessage) {
     const pcm = addCatSounds(await decodeMp3(await makeSpeech(spokenText)));
     await playPcm(session.call, pcm);
     await session.call.source.waitForPlayout();
-    await bot.send(msg.channel_id, successMessage);
+    await sendCard(msg.channel_id, 'Meow~ all done!', successMessage);
   } catch (error) {
     console.error('[My Yapin Cat] voice speech failed:', error);
-    await bot.send(msg.channel_id, '🐾 Aww… I could not speak just now. Please try again in a moment!');
+    await sendCard(msg.channel_id, 'A little hiccup!', '🐾 I could not speak just now. Please try again in a moment.', '#d97757');
     if (session) {
       clearTimeout(session.idleTimer);
       voiceSessions.delete(msg.server_id);
@@ -256,11 +268,11 @@ bot.command(
     const suppliedText = String(msg.options?.text || '').trim();
 
     if (!suppliedText) {
-      await bot.send(msg.channel_id, '🐾 Tell me what to say, meow~!');
+      await sendCard(msg.channel_id, 'What should I say?', '🐾 Give me some text after /say, meow~!');
       return;
     }
     if (suppliedText.length > 240) {
-      await bot.send(msg.channel_id, '🐾 That is a little too much for my tiny voice! Please keep it under 240 characters.');
+      await sendCard(msg.channel_id, 'That is a big message!', '🐾 My tiny voice has a 240-character limit. Please shorten it a little.', '#e0a04b');
       return;
     }
 
@@ -288,7 +300,7 @@ bot.command(
   async (msg) => {
     await msg.ack();
     if (!msg.server_id) {
-      await bot.send(msg.channel_id, '🐾 Meow~ I left the voice channel!');
+      await sendCard(msg.channel_id, 'Disconnected', '🐾 Meow~ I have left the voice channel.');
       return;
     }
     try {
@@ -299,10 +311,10 @@ bot.command(
         try { await session.call.leave(); } catch {}
       }
       await bot.leaveVoice(msg.server_id);
-      await bot.send(msg.channel_id, '🐾 Meow~ I left the voice channel!');
+      await sendCard(msg.channel_id, 'Disconnected', '🐾 Meow~ I have left the voice channel.');
     } catch (error) {
       console.error('[My Yapin Cat] /leave failed:', error);
-      await bot.send(msg.channel_id, '🐾 I could not leave the voice channel just now.');
+      await sendCard(msg.channel_id, 'Could not disconnect', '🐾 I could not leave the voice channel just now. Please try again.', '#d97757');
     }
   },
   { cooldown: 3 }
@@ -313,14 +325,17 @@ bot.command(
   'Show My Yapin\' Cat commands.',
   async (msg) => {
     await msg.ack();
-    await bot.send(
+    await sendCard(
       msg.channel_id,
-      '**🐾 My Yapin\' Cat — Commands**\n' +
-      '• **/say text:** Speak your message with actual synthesized cat meows.\n' +
-      '• **/leave:** Disconnect from the voice channel.\n' +
-      '• **/help:** Show this command list.\n\n' +
-      'Voice: Japanese NanamiNeural + custom synthesized cat sounds\n' +
-      'I stay in voice for 5 seconds after speaking so you can give me another /say.'
+      "My Yapin' Cat — Help",
+      'Your little voice companion, ready to meow~!',
+      '#f08a24',
+      [
+        { name: '/say text', value: 'Speak your message with Japanese NanamiNeural voice and cat-like sounds.' },
+        { name: '/leave', value: 'Disconnect from the voice channel immediately.' },
+        { name: '/help', value: 'Show this command guide.' },
+        { name: 'Voice & idle time', value: 'I stay in voice for 5 seconds after speaking so you can give me another /say.' }
+      ]
     );
   },
   { cooldown: 3 }
