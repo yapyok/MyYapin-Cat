@@ -26,10 +26,9 @@ const bot = new Bot(token);
 const activeServers = new Set();
 
 function addCatVocalizations(text) {
-  // Keep every user-supplied word intact; add short Japanese "nya" sounds
-  // before and after the message, plus between sentences.
-  const withSentenceMeows = text.replace(/([.!?。！？]+)(?=\s|$)/g, '$1 にゃ~');
-  return `にゃ~ ${withSentenceMeows} にゃん！`;
+  // Keep the user's words intact and add short, playful Japanese cat sounds.
+  const withMeows = text.replace(/([.!?。！？]+)(?=\s|$)/g, '$1 にゃ~');
+  return `にゃぁ~ ${withMeows} にゃんっ！`;
 }
 
 async function makeSpeech(text) {
@@ -37,8 +36,8 @@ async function makeSpeech(text) {
     voice: process.env.TTS_VOICE || 'ja-JP-NanamiNeural',
     lang: process.env.TTS_LANGUAGE || 'ja-JP',
     outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
-    pitch: process.env.TTS_PITCH || '+40%',
-    rate: process.env.TTS_RATE || '+6%',
+    pitch: process.env.TTS_PITCH || '+60%',
+    rate: process.env.TTS_RATE || '+3%',
     timeout: 20000
   });
 
@@ -105,74 +104,85 @@ async function playPcm(call, pcm) {
   }
 }
 
+async function speakInCurrentVoice(msg, spokenText, successMessage) {
+  if (!msg.server_id) {
+    await bot.send(msg.channel_id, '🐾 Nyaa~ Use me inside a server, please!');
+    return;
+  }
+
+  if (activeServers.has(msg.server_id)) {
+    await bot.send(msg.channel_id, '🐾 One kitty at a time! I am already speaking in this server.');
+    return;
+  }
+
+  activeServers.add(msg.server_id);
+  let call;
+
+  try {
+    const voiceChannels = await bot.voice(msg.server_id);
+    const currentChannel = voiceChannels.find((channel) =>
+      Array.isArray(channel.user_ids) && channel.user_ids.includes(msg.author_id)
+    );
+
+    if (!currentChannel) {
+      await bot.send(msg.channel_id, '🐾 Nyaa? Join a voice channel first, then try again!');
+      return;
+    }
+
+    const mp3 = await makeSpeech(spokenText);
+    const pcm = await decodeMp3(mp3);
+
+    call = await bot.connectVoice(rtc, msg.server_id, currentChannel.channel_id, {
+      sampleRate: 48000,
+      channels: 2
+    });
+
+    await playPcm(call, pcm);
+    await call.source.waitForPlayout();
+    await bot.send(msg.channel_id, successMessage);
+  } catch (error) {
+    console.error('[My Yapin Cat] voice speech failed:', error);
+    await bot.send(msg.channel_id, '🐾 Aww… I could not speak just now. Please try again in a moment!');
+  } finally {
+    if (call) {
+      try { await call.leave(); } catch (error) {
+        console.error('[My Yapin Cat] voice disconnect failed:', error);
+      }
+      try { await bot.leaveVoice(msg.server_id); } catch (error) {
+        console.error('[My Yapin Cat] voice leave cleanup failed:', error);
+      }
+    }
+    activeServers.delete(msg.server_id);
+  }
+}
+
 bot.command(
   'say',
-  'Let My Yapin\' Cat speak in your voice channel.',
+  'Let My Yapin\' Cat speak with a cute anime-cat voice.',
   async (msg) => {
     await msg.ack();
+    const suppliedText = String(msg.options?.text || '').trim();
 
-    if (!msg.server_id) {
-      await bot.send(msg.channel_id, '🐾 Nyaa~ Use me inside a server, please!');
+    if (!suppliedText) {
+      await bot.send(msg.channel_id, '🐾 Give me something to say, nya~!');
+      return;
+    }
+    if (suppliedText.length > 240) {
+      await bot.send(msg.channel_id, '🐾 That is a little too much for my tiny voice! Please keep it under 240 characters.');
       return;
     }
 
-    if (activeServers.has(msg.server_id)) {
-      await bot.send(msg.channel_id, '🐾 One kitty at a time! I am already speaking in this server.');
-      return;
-    }
-
-    activeServers.add(msg.server_id);
-    let call;
-
-    try {
-      const voiceChannels = await bot.voice(msg.server_id);
-      const currentChannel = voiceChannels.find((channel) =>
-        Array.isArray(channel.user_ids) && channel.user_ids.includes(msg.author_id)
-      );
-
-      if (!currentChannel) {
-        await bot.send(msg.channel_id, '🐾 Nyaa? Join a voice channel first, then try /say!');
-        return;
-      }
-
-      const suppliedText = String(msg.options?.text || '').trim();
-      if (suppliedText.length > 240) {
-        await bot.send(msg.channel_id, '🐾 That is a little too much for my tiny voice! Please keep it under 240 characters.');
-        return;
-      }
-
-      const spokenText = addCatVocalizations(suppliedText);
-      const mp3 = await makeSpeech(spokenText);
-      const pcm = await decodeMp3(mp3);
-
-      call = await bot.connectVoice(rtc, msg.server_id, currentChannel.channel_id, {
-        sampleRate: 48000,
-        channels: 2
-      });
-
-      await playPcm(call, pcm);
-      await call.source.waitForPlayout();
-      await bot.send(msg.channel_id, '🐾 Nyaa~! I said it! Ehehe~');
-    } catch (error) {
-      console.error('[My Yapin Cat] /say failed:', error);
-      await bot.send(msg.channel_id, '🐾 Aww… I could not speak just now. Please try again in a moment!');
-    } finally {
-      if (call) {
-        try { await call.leave(); } catch (error) {
-          console.error('[My Yapin Cat] voice disconnect failed:', error);
-        }
-        try { await bot.leaveVoice(msg.server_id); } catch (error) {
-          console.error('[My Yapin Cat] voice leave cleanup failed:', error);
-        }
-      }
-      activeServers.delete(msg.server_id);
-    }
+    await speakInCurrentVoice(
+      msg,
+      addCatVocalizations(suppliedText),
+      '🐾 Nyaa~! I said it! Ehehe~'
+    );
   },
   {
     options: [
       {
         name: 'text',
-        description: 'Text for the cat to say (up to 240 characters); kitty adds little meows around it.',
+        description: 'Text for the cat to say (up to 240 characters).',
         required: true
       }
     ],
@@ -180,6 +190,16 @@ bot.command(
   }
 );
 
+bot.command(
+  'nya',
+  'Make My Yapin\' Cat do a cute meow-like vocalisation.',
+  async (msg) => {
+    await msg.ack();
+    const meow = 'にゃぁぁ~！みゃう~♪ にゃんっ！ごろごろ~ にゃー！';
+    await speakInCurrentVoice(msg, meow, '🐾 Myaa~! More kitty sounds!');
+  },
+  { cooldown: 5 }
+);
 
 bot.command(
   'leave',
@@ -210,7 +230,8 @@ bot.command(
     await bot.send(
       msg.channel_id,
       '**🐾 My Yapin\' Cat — Commands**\n' +
-      '• **/say text:** Speak your message in your current voice channel.\n' +
+      '• **/say text:** Speak your message in a cute anime-cat voice.\n' +
+      '• **/nya:** Make a little collection of cat-like sounds.\n' +
       '• **/leave:** Disconnect from the voice channel.\n' +
       '• **/help:** Show this command list.\n\n' +
       'Voice: Microsoft Edge TTS · Japanese NanamiNeural'
