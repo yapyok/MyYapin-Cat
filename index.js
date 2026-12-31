@@ -3,10 +3,14 @@ import * as rtc from '@livekit/rtc-node';
 import { EdgeTTS } from 'node-edge-tts';
 import ffmpegPath from 'ffmpeg-static';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const token = process.env.YAPPER_BOT_TOKEN;
 if (!token) throw new Error('Missing YAPPER_BOT_TOKEN environment variable.');
-if (!ffmpegPath) throw new Error('ffmpeg-static could not find an FFmpeg binary for this host.');
+const uploadedFfmpegPath = resolve(process.cwd(), 'ffmpeg');
+const ffmpegExecutable = existsSync(uploadedFfmpegPath) ? uploadedFfmpegPath : ffmpegPath;
+if (!ffmpegExecutable) throw new Error('No FFmpeg binary found. Upload an executable named ffmpeg to the bot root.');
 
 const bot = new Bot(token);
 const activeServers = new Set();
@@ -38,7 +42,7 @@ async function makeSpeech(text) {
 
 function decodeMp3(mp3) {
   return new Promise((resolve, reject) => {
-    const ffmpeg = spawn(ffmpegPath, [
+    const ffmpeg = spawn(ffmpegExecutable, [
       '-hide_banner', '-loglevel', 'error',
       '-i', 'pipe:0',
       '-f', 's16le', '-acodec', 'pcm_s16le',
