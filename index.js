@@ -23,7 +23,7 @@ if (!ffmpegExecutable || !existsSync(ffmpegExecutable)) {
 }
 
 const bot = new Bot(token);
-const activeServers = new Set();
+const voiceSessions = new Map();
 const SAMPLE_RATE = 48000;
 const CHANNELS = 2;
 
@@ -110,18 +110,6 @@ function addCatSounds(speechPcm) {
   return Buffer.concat([intro, speechPcm, outro]);
 }
 
-function makeCatPerformance() {
-  return Buffer.concat([
-    makeCatSound('meow', 0.62, 0.62),
-    makeSilence(0.1),
-    makeCatSound('meow', 0.42, 0.5),
-    makeCatSound('purr', 0.75, 0.36),
-    makeSilence(0.12),
-    makeCatSound('meow', 0.7, 0.58),
-    makeCatSound('purr', 0.45, 0.32)
-  ]);
-}
-
 async function makeSpeech(text) {
   const tts = new EdgeTTS({
     voice: process.env.TTS_VOICE || 'ja-JP-NanamiNeural',
@@ -194,56 +182,69 @@ async function playPcm(call, pcm) {
   }
 }
 
-async function speakInCurrentVoice(msg, spokenText, successMessage, catOnly = false) {
+async function speakInCurrentVoice(msg, spokenText, successMessage) {
   if (!msg.server_id) {
     await bot.send(msg.channel_id, '🐾 Meow~! Use me inside a server, please!');
     return;
   }
 
-  if (activeServers.has(msg.server_id)) {
+  let session = voiceSessions.get(msg.server_id);
+  if (session?.busy) {
     await bot.send(msg.channel_id, '🐾 One kitty at a time! I am already speaking in this server.');
     return;
   }
 
-  activeServers.add(msg.server_id);
-  let call;
-
   try {
-    const voiceChannels = await bot.voice(msg.server_id);
-    const currentChannel = voiceChannels.find((channel) =>
-      Array.isArray(channel.user_ids) && channel.user_ids.includes(msg.author_id)
-    );
+    if (session) {
+      clearTimeout(session.idleTimer);
+      session.busy = true;
+    } else {
+      const voiceChannels = await bot.voice(msg.server_id);
+      const currentChannel = voiceChannels.find((channel) =>
+        Array.isArray(channel.user_ids) && channel.user_ids.includes(msg.author_id)
+      );
 
-    if (!currentChannel) {
-      await bot.send(msg.channel_id, '🐾 Meow? Join a voice channel first, then try again!');
-      return;
+      if (!currentChannel) {
+        await bot.send(msg.channel_id, '🐾 Meow? Join a voice channel first, then try again!');
+        return;
+      }
+
+      const call = await bot.connectVoice(rtc, msg.server_id, currentChannel.channel_id, {
+        sampleRate: 48000,
+        channels: 2
+      });
+      session = { call, busy: true, idleTimer: null };
+      voiceSessions.set(msg.server_id, session);
     }
 
-    const pcm = catOnly
-      ? makeCatPerformance()
-      : addCatSounds(await decodeMp3(await makeSpeech(spokenText)));
-
-    call = await bot.connectVoice(rtc, msg.server_id, currentChannel.channel_id, {
-      sampleRate: 48000,
-      channels: 2
-    });
-
-    await playPcm(call, pcm);
-    await call.source.waitForPlayout();
+    const pcm = addCatSounds(await decodeMp3(await makeSpeech(spokenText)));
+    await playPcm(session.call, pcm);
+    await session.call.source.waitForPlayout();
     await bot.send(msg.channel_id, successMessage);
   } catch (error) {
     console.error('[My Yapin Cat] voice speech failed:', error);
     await bot.send(msg.channel_id, '🐾 Aww… I could not speak just now. Please try again in a moment!');
-  } finally {
-    if (call) {
-      try { await call.leave(); } catch (error) {
-        console.error('[My Yapin Cat] voice disconnect failed:', error);
-      }
-      try { await bot.leaveVoice(msg.server_id); } catch (error) {
-        console.error('[My Yapin Cat] voice leave cleanup failed:', error);
-      }
+    if (session) {
+      clearTimeout(session.idleTimer);
+      voiceSessions.delete(msg.server_id);
+      try { await session.call.leave(); } catch {}
+      try { await bot.leaveVoice(msg.server_id); } catch {}
+      session = null;
     }
-    activeServers.delete(msg.server_id);
+  } finally {
+    if (session) {
+      session.busy = false;
+      session.idleTimer = setTimeout(async () => {
+        if (voiceSessions.get(msg.server_id) !== session || session.busy) return;
+        voiceSessions.delete(msg.server_id);
+        try { await session.call.leave(); } catch (error) {
+          console.error('[My Yapin Cat] voice disconnect failed:', error);
+        }
+        try { await bot.leaveVoice(msg.server_id); } catch (error) {
+          console.error('[My Yapin Cat] voice leave cleanup failed:', error);
+        }
+      }, 5000);
+    }
   }
 }
 
@@ -282,16 +283,6 @@ bot.command(
 );
 
 bot.command(
-  'nya',
-  'Make My Yapin\' Cat produce meows, squeaks and a purring sound.',
-  async (msg) => {
-    await msg.ack();
-    await speakInCurrentVoice(msg, '', '🐾 Meeeow~! Prrrr~!', true);
-  },
-  { cooldown: 5 }
-);
-
-bot.command(
   'leave',
   'Disconnect My Yapin\' Cat from your voice channel.',
   async (msg) => {
@@ -301,8 +292,13 @@ bot.command(
       return;
     }
     try {
+      const session = voiceSessions.get(msg.server_id);
+      if (session) {
+        clearTimeout(session.idleTimer);
+        voiceSessions.delete(msg.server_id);
+        try { await session.call.leave(); } catch {}
+      }
       await bot.leaveVoice(msg.server_id);
-      activeServers.delete(msg.server_id);
       await bot.send(msg.channel_id, '🐾 Meow~ I left the voice channel!');
     } catch (error) {
       console.error('[My Yapin Cat] /leave failed:', error);
@@ -324,7 +320,8 @@ bot.command(
       '• **/nya:** Make meow, squeak and purring sounds without words.\n' +
       '• **/leave:** Disconnect from the voice channel.\n' +
       '• **/help:** Show this command list.\n\n' +
-      'Voice: Japanese NanamiNeural + custom synthesized cat sounds'
+      'Voice: Japanese NanamiNeural + custom synthesized cat sounds\n' +
+      'I stay in voice for 5 seconds after speaking so you can give me another /say.'
     );
   },
   { cooldown: 3 }
