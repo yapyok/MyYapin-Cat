@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { Bot } from './yapper.js';
 import * as rtc from '@livekit/rtc-node';
 import { EdgeTTS } from 'node-edge-tts';
-import ffmpegPath from 'ffmpeg-static';
+import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,8 +10,17 @@ import { resolve } from 'node:path';
 const token = process.env.YAPPER_BOT_TOKEN;
 if (!token) throw new Error('Missing YAPPER_BOT_TOKEN environment variable.');
 const uploadedFfmpegPath = resolve(process.cwd(), 'ffmpeg');
-const ffmpegExecutable = existsSync(uploadedFfmpegPath) ? uploadedFfmpegPath : ffmpegPath;
-if (!ffmpegExecutable) throw new Error('No FFmpeg binary found. Upload an executable named ffmpeg to the bot root.');
+const bundledFfmpegPath = ffmpegInstaller?.path;
+const ffmpegExecutable = existsSync(uploadedFfmpegPath)
+  ? uploadedFfmpegPath
+  : bundledFfmpegPath;
+
+if (!ffmpegExecutable || !existsSync(ffmpegExecutable)) {
+  throw new Error(
+    'FFmpeg is missing. The bundled @ffmpeg-installer/ffmpeg binary was not installed. ' +
+    'Reinstall project dependencies so the Linux FFmpeg package is included.'
+  );
+}
 
 const bot = new Bot(token);
 const activeServers = new Set();
