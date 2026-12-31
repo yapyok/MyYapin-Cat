@@ -278,7 +278,7 @@ bot.command(
         required: true
       }
     ],
-    cooldown: 10
+    cooldown: 1
   }
 );
 
